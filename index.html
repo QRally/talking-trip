@@ -328,10 +328,19 @@
       min-height: 0;
     }
 
+    .total-digits-wrap {
+      flex: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 4px 0;
+    }
+
     .total-digits {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
-      font-size: clamp(2rem, 8.5vw, 2.75rem);
+      font-size: clamp(2.15rem, 9vw, 2.85rem);
       font-weight: 800;
       letter-spacing: -0.02em;
       color: var(--text-primary);
@@ -625,12 +634,14 @@
       color: #fde68a;
     }
 
-    /* Non-blocking Toast Banner */
+    /* Non-blocking Toast Banner (completely hidden offscreen when inactive) */
     .toast-banner {
       position: fixed;
-      top: max(12px, env(safe-area-inset-top));
+      top: 0;
       left: 50%;
-      transform: translateX(-50%) translateY(-140%);
+      transform: translateX(-50%) translateY(-100%);
+      opacity: 0;
+      visibility: hidden;
       background: #1e293b;
       border: 1px solid var(--accent-cyan);
       color: #ffffff;
@@ -640,14 +651,16 @@
       font-weight: 800;
       letter-spacing: 0.04em;
       z-index: 100;
-      transition: transform 0.22s ease;
+      transition: transform 0.22s ease, opacity 0.22s ease, visibility 0.22s ease;
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.65);
       white-space: nowrap;
       pointer-events: none;
     }
 
     .toast-banner.show {
-      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(-50%) translateY(max(12px, env(safe-area-inset-top)));
     }
   </style>
 </head>
@@ -711,7 +724,7 @@
           <span id="resetTotalLabel">HOLD TO RESET</span>
         </button>
       </div>
-      <div class="odo-main-row" style="flex: 0;">
+      <div class="total-digits-wrap">
         <div id="totalDigits" class="total-digits">0.00</div>
       </div>
     </section>
@@ -1068,7 +1081,6 @@
             const dtSec = Math.max(0.1, (now - state.lastPos.timestamp) / 1000);
             const derivedSpeed = speed !== null && speed >= 0 ? speed : dist / dtSec;
 
-            // Recover gracefully after tunnels / GPS jumps >= 500m
             if (dist >= 500) {
               state.lastPos = { lat: latitude, lon: longitude, timestamp: now };
               state.speedMps = 0;
