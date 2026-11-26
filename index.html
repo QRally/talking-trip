@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f17" />
+  <title>QRally Voice Tripmeter</title>
+  <style>
+    :root {
+      --bg-app: #0b0f17;
+      --bg-panel: #131924;
+      --bg-panel-elevated: #1b2332;
+      --bg-inset: #0c1018;
+      --border-subtle: #263042;
+      --border-strong: #394760;
+
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+
+      --accent-amber: #f59e0b;
+      --accent-amber-glow: rgba(245, 158, 11, 0.25);
+      --accent-cyan: #06b6d4;
+      --accent-cyan-glow: rgba(6, 182, 212, 0.22);
+      --accent-green: #10b981;
+      --accent-red: #ef4444;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "Roboto Mono", Menlo, Consolas, monospace;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      min-height: 100dvh;
+      overscroll-behavior-y: contain;
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      padding-top: max(14px, env(safe-area-inset-top));
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+      padding-left: max(10px, env(safe-area-inset-left));
+      padding-right: max(10px, env(safe-area-inset-right));
+    }
+
+    .cockpit-shell {
+      width: 100%;
+      max-width: 540px;
+      min-height: calc(100dvh - max(14px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* 1. TOP HEADER & STATUS BAR */
+    .header-bar {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .brand-badge {
+      background: var(--accent-amber);
+      color: #0b0f17;
+      font-weight: 900;
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      padding: 3px 7px;
+      border-radius: 5px;
+      flex-shrink: 0;
+    }
+
+    .app-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+      margin: 0;
+      white-space: nowrap;
+    }
+
+    .status-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 40px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-red);
+      flex-shrink: 0;
+    }
+
+    .status-pill.gps-locked {
+      border-color: rgba(6, 182, 212, 0.5);
+      color: #cffafe;
+    }
+
+    .status-pill.gps-locked .status-dot {
+      background: var(--accent-cyan);
+      box-shadow: 0 0 8px var(--accent-cyan);
+    }
+
+    .status-pill.wake-active {
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #d1fae5;
+    }
+
+    .status-pill.wake-active .status-dot {
+      background: var(--accent-green);
+      box-shadow: 0 0 8px var(--accent-green);
+    }
+
+    .status-pill.wake-inactive .status-dot {
+      background: var(--accent-amber);
+    }
+
+    /* Controls & Live Speed Strip */
+    .control-strip {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.15fr auto;
+      gap: 6px;
+      align-items: stretch;
+    }
+
+    .speed-box {
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      min-height: 52px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .speed-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 1.4rem;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--text-primary);
+    }
+
+    .speed-unit {
+      font-size: 0.65rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--accent-cyan);
+      margin-top: 3px;
+    }
+
+    .toggle-btn {
+      background: var(--bg-panel-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-weight: 800;
+      font-size: 0.74rem;
+      letter-spacing: 0.03em;
+      padding: 8px 6px;
+      min-height: 52px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 2px;
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .toggle-btn:active {
+      transform: scale(0.97);
+    }
+
+    .toggle-btn .sub {
+      font-size: 0.62rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .toggle-btn.down-active {
+      border-color: var(--accent-amber);
+      background: rgba(245, 158, 11, 0.14);
+      color: var(--accent-amber);
+    }
+
+    .mute-btn {
+      min-width: 62px;
+      min-height: 52px;
+      background: var(--bg-panel-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      color: var(--accent-green);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      font-size: 0.64rem;
+      font-weight: 800;
+      gap: 3px;
+    }
+
+    .mute-btn.muted {
+      color: var(--accent-red);
+      border-color: var(--accent-red);
+      background: rgba(239, 68, 68, 0.14);
+    }
+
+    /* 2. DUAL ODOMETER DISPLAYS */
+    .odometer-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .odometer-card.interval-card {
+      flex: 1;
+      border: 2px solid var(--border-strong);
+      background: linear-gradient(180deg, #161d2b 0%, #101520 100%);
+      justify-content: space-between;
+      min-height: 170px;
+    }
+
+    .odo-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .odo-label {
+      font-size: 0.75rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .dir-badge {
+      font-size: 0.66rem;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(6, 182, 212, 0.18);
+      color: var(--accent-cyan);
+      font-weight: 800;
+    }
+
+    .dir-badge.down {
+      background: rgba(245, 158, 11, 0.2);
+      color: var(--accent-amber);
+    }
+
+    .odo-main-row {
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 10px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .total-digits {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(2rem, 8.5vw, 2.75rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      line-height: 1;
+    }
+
+    .interval-tap-zone {
+      flex: 1;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: flex-start;
+      text-align: left;
+      color: inherit;
+      font: inherit;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .interval-tap-zone:active {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 0 2px var(--accent-cyan-glow);
+    }
+
+    .interval-digits {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(3rem, 14vw, 4.75rem);
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      color: var(--accent-amber);
+      line-height: 0.95;
+    }
+
+    .interval-digits.count-up {
+      color: #ffffff;
+    }
+
+    .speak-hint {
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--accent-cyan);
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Reset Buttons */
+    .hold-reset-btn {
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-panel-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      min-height: 40px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      min-width: 122px;
+      text-align: center;
+      touch-action: none;
+    }
+
+    .hold-reset-btn .hold-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      background: rgba(239, 68, 68, 0.45);
+      pointer-events: none;
+    }
+
+    .hold-reset-btn span {
+      position: relative;
+      z-index: 1;
+    }
+
+    .reset-int-btn {
+      background: #1a2436;
+      border: 2px solid var(--accent-cyan);
+      color: #ffffff;
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      min-width: 92px;
+      font-size: 0.84rem;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+    }
+
+    .reset-int-btn:active {
+      background: var(--accent-cyan);
+      color: #0b0f17;
+      transform: scale(0.97);
+    }
+
+    /* Inline Countdown Target Setter Bar */
+    .countdown-controls {
+      display: none;
+      grid-template-columns: 1fr 1fr 1.35fr 1fr 1fr 1.1fr;
+      gap: 5px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border-subtle);
+      align-items: stretch;
+    }
+
+    .countdown-controls.visible {
+      display: grid;
+    }
+
+    .preset-btn {
+      background: var(--bg-inset);
+      border: 1px solid var(--border-strong);
+      color: var(--accent-amber);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 800;
+      min-height: 44px;
+      padding: 8px 2px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+    }
+
+    .preset-btn:active {
+      background: var(--accent-amber);
+      color: #0b0f17;
+    }
+
+    .target-readout {
+      background: var(--bg-inset);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      border-radius: var(--radius-sm);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 4px;
+    }
+
+    .target-readout-lbl {
+      font-size: 0.56rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+    }
+
+    .target-readout-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.85rem;
+      font-weight: 900;
+      color: var(--accent-amber);
+    }
+
+    .set-target-btn {
+      background: var(--accent-amber);
+      border: 1px solid var(--accent-amber);
+      color: #0b0f17;
+      font-size: 0.76rem;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      min-height: 44px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+    }
+
+    .set-target-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* 3. VOICE CADENCE BUTTONS */
+    .cadence-section {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .cadence-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+    }
+
+    .cadence-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cadence-status {
+      color: var(--accent-amber);
+      font-family: var(--font-mono);
+    }
+
+    .cadence-off-btn {
+      display: none;
+      background: var(--bg-panel-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 0.68rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .cadence-off-btn.visible {
+      display: inline-block;
+    }
+
+    .cadence-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .cadence-btn {
+      background: var(--bg-panel-elevated);
+      border: 2px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 12px 6px;
+      min-height: 76px;
+      color: var(--text-primary);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: all 0.12s ease;
+    }
+
+    .cadence-btn:active {
+      transform: scale(0.97);
+    }
+
+    .cadence-btn .num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 1.65rem;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    .cadence-btn .desc {
+      font-size: 0.66rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      text-align: center;
+    }
+
+    .cadence-btn.active {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: var(--accent-amber);
+      box-shadow: 0 0 18px var(--accent-amber-glow);
+    }
+
+    .cadence-btn.active .num {
+      color: var(--accent-amber);
+    }
+
+    .cadence-btn.active .desc {
+      color: #fde68a;
+    }
+
+    /* Non-blocking Toast Banner */
+    .toast-banner {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%) translateY(-140%);
+      background: #1e293b;
+      border: 1px solid var(--accent-cyan);
+      color: #ffffff;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      z-index: 100;
+      transition: transform 0.22s ease;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.65);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .toast-banner.show {
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <div id="toastBanner" class="toast-banner" role="status" aria-live="polite"></div>
+
+  <main class="cockpit-shell">
+    <!-- 1. TOP HEADER & STATUS BAR -->
+    <header class="header-bar">
+      <div class="header-top">
+        <div class="brand-group">
+          <span class="brand-badge">QRALLY</span>
+          <h1 class="app-title">VOICE TRIPMETER</h1>
+        </div>
+        <div class="status-pills">
+          <button id="gpsPill" class="status-pill" type="button" title="Tap to request GPS">
+            <span class="status-dot"></span>
+            <span id="gpsStatusText">GPS WAIT</span>
+          </button>
+          <button id="wakePill" class="status-pill wake-inactive" type="button" title="Tap to keep screen awake">
+            <span class="status-dot"></span>
+            <span id="wakeStatusText">KEEP AWAKE</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="control-strip">
+        <div class="speed-box">
+          <div id="speedValue" class="speed-val">0</div>
+          <div id="speedUnitLabel" class="speed-unit">MPH</div>
+        </div>
+
+        <button id="unitToggleBtn" class="toggle-btn" type="button" aria-label="Toggle distance and speed units">
+          <span id="unitMainText">MILES</span>
+          <span id="unitSubText" class="sub">MPH</span>
+        </button>
+
+        <button id="dirToggleBtn" class="toggle-btn" type="button" aria-label="Toggle count up or count down">
+          <span id="dirMainText">COUNT UP</span>
+          <span id="dirSubText" class="sub">0.00 &rarr; &infin;</span>
+        </button>
+
+        <button id="muteToggleBtn" class="mute-btn" type="button" aria-label="Toggle voice audio">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path id="soundWave1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path id="soundWave2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <span id="muteLabel">VOICE ON</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 2A. TOTAL ODOMETER DISPLAY -->
+    <section class="odometer-card" aria-label="Total Distance">
+      <div class="odo-header">
+        <span class="odo-label">TOTAL DISTANCE ( <span id="totalUnitTag">MI</span> )</span>
+        <button id="resetTotalBtn" class="hold-reset-btn" type="button">
+          <div id="holdFill" class="hold-fill"></div>
+          <span id="resetTotalLabel">HOLD TO RESET</span>
+        </button>
+      </div>
+      <div class="odo-main-row" style="flex: 0;">
+        <div id="totalDigits" class="total-digits">0.00</div>
+      </div>
+    </section>
+
+    <!-- 2B. INTERVAL ODOMETER DISPLAY -->
+    <section class="odometer-card interval-card" aria-label="Interval Distance">
+      <div class="odo-header">
+        <span class="odo-label">
+          INTERVAL ( <span id="intervalUnitTag">MI</span> )
+          <span id="dirBadge" class="dir-badge">UP</span>
+        </span>
+        <span id="nextCalloutPreview" style="font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; color: var(--text-secondary);">
+          AUTO CALLOUT: OFF
+        </span>
+      </div>
+
+      <div class="odo-main-row">
+        <button id="intervalSpeakZone" class="interval-tap-zone" type="button" aria-label="Tap to speak current interval distance immediately">
+          <div id="intervalDigits" class="interval-digits count-up">0.00</div>
+          <div class="speak-hint">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            </svg>
+            TAP DIGITS TO SPEAK NOW
+          </div>
+        </button>
+
+        <button id="resetIntervalBtn" class="reset-int-btn" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+          <span>RESET<br>INT</span>
+        </button>
+      </div>
+
+      <div id="countdownControls" class="countdown-controls">
+        <button class="preset-btn" type="button" data-delta="-0.5">-0.5</button>
+        <button class="preset-btn" type="button" data-delta="-0.1">-0.1</button>
+        <div class="target-readout">
+          <span class="target-readout-lbl">TARGET</span>
+          <span id="targetReadoutVal" class="target-readout-val">1.00</span>
+        </div>
+        <button class="preset-btn" type="button" data-delta="+0.1">+0.1</button>
+        <button class="preset-btn" type="button" data-delta="+0.5">+0.5</button>
+        <button id="setTargetBtn" class="set-target-btn" type="button">SET</button>
+      </div>
+    </section>
+
+    <!-- 3. VOICE CADENCE BUTTONS -->
+    <section class="cadence-section" aria-label="Automatic Voice Callout Cadence">
+      <div class="cadence-header">
+        <span>VOICE CALLOUT INTERVAL</span>
+        <div class="cadence-right">
+          <span id="cadenceStatusText" class="cadence-status">TAP TO ARM</span>
+          <button id="cadenceOffBtn" class="cadence-off-btn" type="button">OFF</button>
+        </div>
+      </div>
+      <div class="cadence-grid">
+        <button class="cadence-btn" type="button" data-cadence="1.0">
+          <span class="num">1.0</span>
+          <span class="desc" id="cadenceDesc1">EVERY 1 MILE</span>
+        </button>
+        <button class="cadence-btn" type="button" data-cadence="0.5">
+          <span class="num">0.5</span>
+          <span class="desc" id="cadenceDesc05">HALF MILE</span>
+        </button>
+        <button class="cadence-btn" type="button" data-cadence="0.25">
+          <span class="num">0.25</span>
+          <span class="desc" id="cadenceDesc025">QUARTER MILE</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const METRES_PER_MILE = 1609.344;
+      const METRES_PER_KM = 1000.0;
+      const MPS_TO_MPH = 2.23693629;
+      const MPS_TO_KPH = 3.6;
+
+      const state = {
+        unit: 'MILES',
+        direction: 'UP',
+        muted: false,
+        cadence: null,
+        totalMetres: 0,
+        intervalMetres: 0,
+        countdownTargetMetres: 1.0 * METRES_PER_MILE,
+        speedMps: 0,
+        gpsLocked: false,
+        gpsAccuracyMetres: null,
+        gpsError: null,
+        gpsWatchId: null,
+        lastPos: null,
+        wakeLockSentinel: null,
+        speechUnlocked: false,
+        preferredVoice: null,
+        speakTimer: null
+      };
+
+      const els = {
+        toastBanner: document.getElementById('toastBanner'),
+        gpsPill: document.getElementById('gpsPill'),
+        gpsStatusText: document.getElementById('gpsStatusText'),
+        wakePill: document.getElementById('wakePill'),
+        wakeStatusText: document.getElementById('wakeStatusText'),
+        speedValue: document.getElementById('speedValue'),
+        speedUnitLabel: document.getElementById('speedUnitLabel'),
+        unitToggleBtn: document.getElementById('unitToggleBtn'),
+        unitMainText: document.getElementById('unitMainText'),
+        unitSubText: document.getElementById('unitSubText'),
+        dirToggleBtn: document.getElementById('dirToggleBtn'),
+        dirMainText: document.getElementById('dirMainText'),
+        dirSubText: document.getElementById('dirSubText'),
+        dirBadge: document.getElementById('dirBadge'),
+        muteToggleBtn: document.getElementById('muteToggleBtn'),
+        muteLabel: document.getElementById('muteLabel'),
+        soundWave1: document.getElementById('soundWave1'),
+        soundWave2: document.getElementById('soundWave2'),
+        totalUnitTag: document.getElementById('totalUnitTag'),
+        totalDigits: document.getElementById('totalDigits'),
+        resetTotalBtn: document.getElementById('resetTotalBtn'),
+        resetTotalLabel: document.getElementById('resetTotalLabel'),
+        holdFill: document.getElementById('holdFill'),
+        intervalUnitTag: document.getElementById('intervalUnitTag'),
+        intervalSpeakZone: document.getElementById('intervalSpeakZone'),
+        intervalDigits: document.getElementById('intervalDigits'),
+        resetIntervalBtn: document.getElementById('resetIntervalBtn'),
+        countdownControls: document.getElementById('countdownControls'),
+        targetReadoutVal: document.getElementById('targetReadoutVal'),
+        setTargetBtn: document.getElementById('setTargetBtn'),
+        nextCalloutPreview: document.getElementById('nextCalloutPreview'),
+        cadenceStatusText: document.getElementById('cadenceStatusText'),
+        cadenceOffBtn: document.getElementById('cadenceOffBtn'),
+        cadenceBtns: Array.from(document.querySelectorAll('.cadence-btn')),
+        cadenceDesc1: document.getElementById('cadenceDesc1'),
+        cadenceDesc05: document.getElementById('cadenceDesc05'),
+        cadenceDesc025: document.getElementById('cadenceDesc025')
+      };
+
+      function metresToDisplayUnit(metres) {
+        return state.unit === 'MILES' ? metres / METRES_PER_MILE : metres / METRES_PER_KM;
+      }
+
+      function displayUnitToMetres(val) {
+        return state.unit === 'MILES' ? val * METRES_PER_MILE : val * METRES_PER_KM;
+      }
+
+      function formatDistance(metres) {
+        return Math.max(0, metresToDisplayUnit(metres)).toFixed(2);
+      }
+
+      function formatSpeed(mps) {
+        const factor = state.unit === 'MILES' ? MPS_TO_MPH : MPS_TO_KPH;
+        return Math.round(Math.max(0, mps * factor));
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        els.toastBanner.textContent = msg;
+        els.toastBanner.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => els.toastBanner.classList.remove('show'), 2000);
+      }
+
+      function updateWakeLockUI(isActive) {
+        if (isActive) {
+          els.wakePill.classList.remove('wake-inactive');
+          els.wakePill.classList.add('wake-active');
+          els.wakeStatusText.textContent = 'AWAKE';
+        } else {
+          els.wakePill.classList.remove('wake-active');
+          els.wakePill.classList.add('wake-inactive');
+          els.wakeStatusText.textContent = 'KEEP AWAKE';
+        }
+      }
+
+      async function requestScreenWakeLock() {
+        if (!('wakeLock' in navigator)) {
+          els.wakeStatusText.textContent = 'NO WAKELOCK';
+          return;
+        }
+        try {
+          if (state.wakeLockSentinel && !state.wakeLockSentinel.released) {
+            updateWakeLockUI(true);
+            return;
+          }
+          state.wakeLockSentinel = await navigator.wakeLock.request('screen');
+          updateWakeLockUI(true);
+          state.wakeLockSentinel.addEventListener('release', () => updateWakeLockUI(false));
+        } catch {
+          updateWakeLockUI(false);
+        }
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') requestScreenWakeLock();
+      });
+
+      function loadPreferredVoice() {
+        if (!('speechSynthesis' in window)) return;
+        const voices = window.speechSynthesis.getVoices();
+        if (!voices.length) return;
+        state.preferredVoice =
+          voices.find((v) => v.lang === 'en-GB') ||
+          voices.find((v) => v.lang.startsWith('en-GB')) ||
+          voices.find((v) => v.lang.startsWith('en')) ||
+          null;
+      }
+
+      if ('speechSynthesis' in window) {
+        loadPreferredVoice();
+        window.speechSynthesis.addEventListener('voiceschanged', loadPreferredVoice);
+      }
+
+      function unlockSpeechEngine() {
+        if (state.speechUnlocked || !('speechSynthesis' in window)) return;
+        try {
+          const silentUtterance = new SpeechSynthesisUtterance('');
+          silentUtterance.volume = 0;
+          window.speechSynthesis.speak(silentUtterance);
+          state.speechUnlocked = true;
+        } catch {}
+      }
+
+      function formatSpokenDistance(val) {
+        const totalHundredths = Math.round(Math.max(0, val) * 100);
+        if (totalHundredths === 0) return 'Zero';
+
+        const whole = Math.floor(totalHundredths / 100);
+        const frac = totalHundredths % 100;
+
+        if (frac === 0) return `${whole} point zero`;
+        if (frac < 10) return `${whole} point zero ${frac}`;
+        if (frac === 50) return `${whole} point five`;
+
+        const tens = Math.floor(frac / 10);
+        const ones = frac % 10;
+        return ones === 0 ? `${whole} point ${tens}` : `${whole} point ${tens} ${ones}`;
+      }
+
+      function speakText(text) {
+        if (state.muted || !('speechSynthesis' in window)) return;
+        try {
+          clearTimeout(state.speakTimer);
+          const dispatch = () => {
+            const utterance = new SpeechSynthesisUtterance(text);
+            if (state.preferredVoice) utterance.voice = state.preferredVoice;
+            utterance.lang = 'en-GB';
+            utterance.rate = 1.1;
+            utterance.pitch = 1.0;
+            utterance.volume = 1.0;
+            window.speechSynthesis.speak(utterance);
+          };
+
+          if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+            window.speechSynthesis.cancel();
+            state.speakTimer = setTimeout(dispatch, 35);
+          } else {
+            dispatch();
+          }
+        } catch {}
+      }
+
+      function speakCurrentInterval() {
+        speakText(formatSpokenDistance(metresToDisplayUnit(state.intervalMetres)));
+      }
+
+      function checkCadenceCrossing(prevIntervalMetres, newIntervalMetres) {
+        if (!state.cadence || state.muted) return;
+
+        const stepHundredths = Math.round(state.cadence * 100);
+        const prevHundredths = Math.round(metresToDisplayUnit(prevIntervalMetres) * 10000) / 100;
+        const newHundredths = Math.round(metresToDisplayUnit(newIntervalMetres) * 10000) / 100;
+
+        if (state.direction === 'UP') {
+          if (newHundredths <= prevHundredths) return;
+          const prevBucket = Math.floor((prevHundredths + 0.0001) / stepHundredths);
+          const newBucket = Math.floor((newHundredths + 0.0001) / stepHundredths);
+          if (newBucket > prevBucket && newBucket > 0) {
+            speakText(formatSpokenDistance((newBucket * stepHundredths) / 100));
+          }
+        } else {
+          if (newHundredths >= prevHundredths) return;
+          const prevStepIndex = Math.ceil((prevHundredths - 0.0001) / stepHundredths);
+          const newStepIndex = Math.ceil((newHundredths - 0.0001) / stepHundredths);
+          if (newStepIndex < prevStepIndex) {
+            speakText(formatSpokenDistance(Math.max(0, (newStepIndex * stepHundredths) / 100)));
+          }
+        }
+      }
+
+      function advanceDistance(deltaMetres, speedMps) {
+        if (deltaMetres > 0) {
+          const prevInterval = state.intervalMetres;
+          state.totalMetres += deltaMetres;
+          state.intervalMetres = state.direction === 'UP'
+            ? state.intervalMetres + deltaMetres
+            : Math.max(0, state.intervalMetres - deltaMetres);
+          checkCadenceCrossing(prevInterval, state.intervalMetres);
+        }
+        state.speedMps = speedMps;
+        renderDisplay();
+      }
+
+      function haversineMetres(lat1, lon1, lat2, lon2) {
+        const R = 6371000;
+        const toRad = (deg) => (deg * Math.PI) / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLon = toRad(lon2 - lon1);
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+          Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+      }
+
+      function startGeolocation() {
+        if (!('geolocation' in navigator)) {
+          state.gpsError = 'NO GPS';
+          updateGpsPill();
+          return;
+        }
+        if (state.gpsWatchId !== null) {
+          navigator.geolocation.clearWatch(state.gpsWatchId);
+        }
+        state.gpsError = null;
+        updateGpsPill();
+
+        state.gpsWatchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            const { latitude, longitude, accuracy, speed } = pos.coords;
+            const now = pos.timestamp || Date.now();
+
+            state.gpsLocked = true;
+            state.gpsError = null;
+            state.gpsAccuracyMetres = accuracy;
+            updateGpsPill();
+
+            if (accuracy && accuracy > 35) return;
+
+            if (!state.lastPos) {
+              state.lastPos = { lat: latitude, lon: longitude, timestamp: now };
+              advanceDistance(0, 0);
+              return;
+            }
+
+            const dist = haversineMetres(state.lastPos.lat, state.lastPos.lon, latitude, longitude);
+            const dtSec = Math.max(0.1, (now - state.lastPos.timestamp) / 1000);
+            const derivedSpeed = speed !== null && speed >= 0 ? speed : dist / dtSec;
+
+            // Recover gracefully after tunnels / GPS jumps >= 500m
+            if (dist >= 500) {
+              state.lastPos = { lat: latitude, lon: longitude, timestamp: now };
+              state.speedMps = 0;
+              renderDisplay();
+              return;
+            }
+
+            if (derivedSpeed >= 0.67 && dist >= 1.5) {
+              state.lastPos = { lat: latitude, lon: longitude, timestamp: now };
+              advanceDistance(dist, derivedSpeed);
+            } else {
+              state.speedMps = 0;
+              renderDisplay();
+            }
+          },
+          (err) => {
+            state.gpsLocked = false;
+            state.gpsError = err.code === 1 ? 'GPS OFF' : 'GPS WAIT';
+            updateGpsPill();
+          },
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+        );
+      }
+
+      function updateGpsPill() {
+        if (state.gpsLocked) {
+          els.gpsPill.classList.add('gps-locked');
+          const accVal = state.unit === 'MILES'
+            ? `${Math.round((state.gpsAccuracyMetres || 5) * 1.0936)}yd`
+            : `${Math.round(state.gpsAccuracyMetres || 5)}m`;
+          els.gpsStatusText.textContent = `GPS ±${accVal}`;
+        } else {
+          els.gpsPill.classList.remove('gps-locked');
+          els.gpsStatusText.textContent = state.gpsError || 'GPS WAIT';
+        }
+      }
+
+      function renderDisplay() {
+        const isMiles = state.unit === 'MILES';
+        els.speedValue.textContent = formatSpeed(state.speedMps);
+        els.speedUnitLabel.textContent = isMiles ? 'MPH' : 'KPH';
+        els.unitMainText.textContent = isMiles ? 'MILES' : 'KM';
+        els.unitSubText.textContent = isMiles ? 'MPH' : 'KPH';
+
+        els.totalUnitTag.textContent = isMiles ? 'MI' : 'KM';
+        els.intervalUnitTag.textContent = isMiles ? 'MI' : 'KM';
+        els.totalDigits.textContent = formatDistance(state.totalMetres);
+        els.intervalDigits.textContent = formatDistance(state.intervalMetres);
+
+        const isDown = state.direction === 'DOWN';
+        els.dirMainText.textContent = isDown ? 'COUNT DOWN' : 'COUNT UP';
+        els.dirSubText.textContent = isDown ? 'TARGET \u2192 0.00' : '0.00 \u2192 \u221E';
+        els.dirToggleBtn.classList.toggle('down-active', isDown);
+
+        els.dirBadge.textContent = isDown ? 'DOWN' : 'UP';
+        els.dirBadge.classList.toggle('down', isDown);
+        els.intervalDigits.classList.toggle('count-up', !isDown);
+        els.countdownControls.classList.toggle('visible', isDown);
+        els.targetReadoutVal.textContent = formatDistance(state.countdownTargetMetres);
+
+        const unitName = isMiles ? 'MILE' : 'KM';
+        els.cadenceDesc1.textContent = `EVERY 1 ${unitName}`;
+        els.cadenceDesc05.textContent = `HALF ${unitName}`;
+        els.cadenceDesc025.textContent = `QUARTER ${unitName}`;
+
+        els.cadenceBtns.forEach((btn) => {
+          btn.classList.toggle('active', state.cadence === parseFloat(btn.dataset.cadence));
+        });
+
+        els.cadenceOffBtn.classList.toggle('visible', state.cadence !== null);
+
+        if (state.cadence) {
+          const cadenceLabel = `${state.cadence.toFixed(state.cadence === 1 ? 1 : 2)} ${isMiles ? 'MI' : 'KM'}`;
+          els.cadenceStatusText.textContent = `EVERY ${cadenceLabel}`;
+          els.nextCalloutPreview.textContent = `AUTO: ${cadenceLabel}`;
+        } else {
+          els.cadenceStatusText.textContent = 'TAP TO ARM';
+          els.nextCalloutPreview.textContent = 'AUTO CALLOUT: OFF';
+        }
+      }
+
+      document.addEventListener('pointerdown', () => {
+        unlockSpeechEngine();
+        requestScreenWakeLock();
+      }, { passive: true });
+
+      els.gpsPill.addEventListener('click', () => {
+        startGeolocation();
+        showToast('Requesting GPS fix...');
+      });
+
+      els.wakePill.addEventListener('click', () => {
+        requestScreenWakeLock();
+        showToast('Screen Wake Lock requested');
+      });
+
+      els.unitToggleBtn.addEventListener('click', () => {
+        state.unit = state.unit === 'MILES' ? 'KM' : 'MILES';
+        updateGpsPill();
+        renderDisplay();
+        showToast(`Units: ${state.unit === 'MILES' ? 'Miles / MPH' : 'Kilometres / KPH'}`);
+      });
+
+      els.dirToggleBtn.addEventListener('click', () => {
+        state.direction = state.direction === 'UP' ? 'DOWN' : 'UP';
+        if (state.direction === 'DOWN' && state.intervalMetres === 0) {
+          state.intervalMetres = state.countdownTargetMetres;
+        }
+        renderDisplay();
+        showToast(state.direction === 'DOWN' ? 'Countdown Mode Active' : 'Count Up Mode Active');
+      });
+
+      els.muteToggleBtn.addEventListener('click', () => {
+        state.muted = !state.muted;
+        els.muteToggleBtn.classList.toggle('muted', state.muted);
+        els.muteLabel.textContent = state.muted ? 'MUTED' : 'VOICE ON';
+        els.soundWave1.style.opacity = state.muted ? '0.2' : '1';
+        els.soundWave2.style.opacity = state.muted ? '0.2' : '1';
+        if (state.muted && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        } else {
+          speakText('Voice active');
+        }
+      });
+
+      let holdTimer = null;
+      let holdAnimFrame = null;
+      let holdStartTime = 0;
+      const HOLD_DURATION_MS = 1200;
+
+      function cancelTotalHold() {
+        clearTimeout(holdTimer);
+        cancelAnimationFrame(holdAnimFrame);
+        els.holdFill.style.width = '0%';
+        els.resetTotalLabel.textContent = 'HOLD TO RESET';
+      }
+
+      els.resetTotalBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        els.resetTotalBtn.setPointerCapture(e.pointerId);
+        cancelTotalHold();
+        holdStartTime = performance.now();
+        els.resetTotalLabel.textContent = 'HOLDING...';
+
+        function animateHold(now) {
+          const elapsed = now - holdStartTime;
+          const pct = Math.min(100, (elapsed / HOLD_DURATION_MS) * 100);
+          els.holdFill.style.width = `${pct}%`;
+          if (elapsed < HOLD_DURATION_MS) holdAnimFrame = requestAnimationFrame(animateHold);
+        }
+        holdAnimFrame = requestAnimationFrame(animateHold);
+
+        holdTimer = setTimeout(() => {
+          state.totalMetres = 0;
+          renderDisplay();
+          cancelTotalHold();
+          showToast('Total Odometer Reset');
+          speakText('Total reset');
+        }, HOLD_DURATION_MS);
+      });
+
+      els.resetTotalBtn.addEventListener('pointerup', cancelTotalHold);
+      els.resetTotalBtn.addEventListener('pointerleave', cancelTotalHold);
+      els.resetTotalBtn.addEventListener('pointercancel', cancelTotalHold);
+
+      els.resetIntervalBtn.addEventListener('click', () => {
+        state.intervalMetres = state.direction === 'UP' ? 0 : state.countdownTargetMetres;
+        renderDisplay();
+        speakCurrentInterval();
+      });
+
+      els.intervalSpeakZone.addEventListener('click', speakCurrentInterval);
+
+      els.countdownControls.addEventListener('click', (e) => {
+        const btn = e.target.closest('.preset-btn');
+        if (!btn) return;
+        const deltaUnit = parseFloat(btn.dataset.delta);
+        const currentTargetUnit = metresToDisplayUnit(state.countdownTargetMetres);
+        const nextTargetUnit = Math.max(0, Math.round((currentTargetUnit + deltaUnit) * 100) / 100);
+        state.countdownTargetMetres = displayUnitToMetres(nextTargetUnit);
+        renderDisplay();
+      });
+
+      els.setTargetBtn.addEventListener('click', () => {
+        state.intervalMetres = state.countdownTargetMetres;
+        renderDisplay();
+        speakCurrentInterval();
+        showToast(`Countdown set to ${formatDistance(state.intervalMetres)}`);
+      });
+
+      els.cadenceBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.cadence = parseFloat(btn.dataset.cadence);
+          renderDisplay();
+          speakCurrentInterval();
+        });
+      });
+
+      els.cadenceOffBtn.addEventListener('click', () => {
+        state.cadence = null;
+        renderDisplay();
+        showToast('Auto callout off');
+      });
+
+      renderDisplay();
+      startGeolocation();
+      requestScreenWakeLock();
+    })();
+  </script>
+</body>
+</html>
