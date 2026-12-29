@@ -267,6 +267,94 @@
       background: rgba(239, 68, 68, 0.14);
     }
 
+    /* Distance Calibration */
+    .total-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .total-row .total-digits-wrap {
+      grid-column: 2;
+    }
+
+    .cal-toggle-btn {
+      grid-column: 3;
+      justify-self: end;
+      min-height: 44px;
+      padding: 4px 8px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+      font-size: 0.62rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+    }
+
+    .cal-toggle-btn span {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-primary);
+    }
+
+    .cal-toggle-btn.adjusted span {
+      color: var(--accent-amber);
+    }
+
+    .cal-toggle-btn.open {
+      border-color: var(--accent-cyan);
+    }
+
+    .cal-controls {
+      display: none;
+      grid-template-columns: 1fr 1fr 1.35fr 1fr 1fr;
+      gap: 5px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border-subtle);
+    }
+
+    .cal-controls.visible {
+      display: grid;
+    }
+
+    .cal-auto {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 5px;
+    }
+
+    .cal-measured {
+      grid-column: 1 / -1;
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      padding: 3px 0;
+    }
+
+    .cal-input {
+      width: 100%;
+      min-width: 0;
+      min-height: 44px;
+      padding: 6px 10px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 1rem;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+
+    .cal-auto .set-target-btn {
+      padding: 0 14px;
+    }
+
     /* 2. DUAL ODOMETER DISPLAYS */
     .odometer-card {
       background: var(--bg-panel);
@@ -724,8 +812,28 @@
           <span id="resetTotalLabel">HOLD TO RESET</span>
         </button>
       </div>
-      <div class="total-digits-wrap">
-        <div id="totalDigits" class="total-digits">0.00</div>
+      <div class="total-row">
+        <div class="total-digits-wrap">
+          <div id="totalDigits" class="total-digits">0.00</div>
+        </div>
+        <button id="calToggleBtn" class="cal-toggle-btn" type="button" aria-expanded="false" aria-controls="calControls">
+          CAL <span id="calToggleVal">100.0%</span>
+        </button>
+      </div>
+      <div id="calControls" class="cal-controls">
+        <button class="preset-btn" type="button" data-cal="-1.0">-1.0</button>
+        <button class="preset-btn" type="button" data-cal="-0.1">-0.1</button>
+        <div class="target-readout">
+          <span class="target-readout-lbl">CALIBRATION</span>
+          <span id="calReadoutVal" class="target-readout-val">100.0%</span>
+        </div>
+        <button class="preset-btn" type="button" data-cal="+0.1">+0.1</button>
+        <button class="preset-btn" type="button" data-cal="+1.0">+1.0</button>
+        <form id="calForm" class="cal-auto" novalidate>
+          <div id="calMeasured" class="cal-measured"></div>
+          <input id="calActualInput" class="cal-input" type="text" inputmode="decimal" autocomplete="off" aria-label="Actual distance" placeholder="Actual distance" />
+          <button class="set-target-btn" type="submit">CALCULATE</button>
+        </form>
       </div>
     </section>
 
@@ -810,13 +918,28 @@
       const MPS_TO_MPH = 2.23693629;
       const MPS_TO_KPH = 3.6;
 
+      const CAL_STORAGE_KEY = 'qrally-calibration';
+      const CAL_MIN = 80;
+      const CAL_MAX = 120;
+
+      function loadCalibration() {
+        try {
+          const saved = parseFloat(localStorage.getItem(CAL_STORAGE_KEY));
+          if (saved >= CAL_MIN && saved <= CAL_MAX) return saved;
+        } catch {}
+        return 100;
+      }
+
       const state = {
+        calibration: loadCalibration(),
         unit: 'MILES',
         direction: 'UP',
         muted: false,
         cadence: null,
         totalMetres: 0,
         intervalMetres: 0,
+        // Uncalibrated GPS distance since the last interval reset.
+        rawRunMetres: 0,
         countdownTargetMetres: 1.0 * METRES_PER_MILE,
         speedMps: 0,
         gpsLocked: false,
@@ -832,6 +955,13 @@
 
       const els = {
         toastBanner: document.getElementById('toastBanner'),
+        calToggleBtn: document.getElementById('calToggleBtn'),
+        calToggleVal: document.getElementById('calToggleVal'),
+        calControls: document.getElementById('calControls'),
+        calReadoutVal: document.getElementById('calReadoutVal'),
+        calForm: document.getElementById('calForm'),
+        calMeasured: document.getElementById('calMeasured'),
+        calActualInput: document.getElementById('calActualInput'),
         gpsPill: document.getElementById('gpsPill'),
         gpsStatusText: document.getElementById('gpsStatusText'),
         wakePill: document.getElementById('wakePill'),
@@ -1022,8 +1152,13 @@
         }
       }
 
-      function advanceDistance(deltaMetres, speedMps) {
+      function advanceDistance(rawMetres, rawSpeedMps) {
+        // Calibration applies to distance from now on; recorded distance is unchanged.
+        const factor = state.calibration / 100;
+        const deltaMetres = rawMetres * factor;
+        const speedMps = rawSpeedMps * factor;
         if (deltaMetres > 0) {
+          state.rawRunMetres += rawMetres;
           const prevInterval = state.intervalMetres;
           state.totalMetres += deltaMetres;
           state.intervalMetres = state.direction === 'UP'
@@ -1128,6 +1263,13 @@
         els.totalUnitTag.textContent = isMiles ? 'MI' : 'KM';
         els.intervalUnitTag.textContent = isMiles ? 'MI' : 'KM';
         els.totalDigits.textContent = formatDistance(state.totalMetres);
+
+        const calText = `${state.calibration.toFixed(1)}%`;
+        els.calToggleVal.textContent = calText;
+        els.calReadoutVal.textContent = calText;
+        els.calToggleBtn.classList.toggle('adjusted', state.calibration !== 100);
+        const measured = formatDistance(state.rawRunMetres * state.calibration / 100);
+        els.calMeasured.textContent = `Since RESET INT the app reads ${measured} ${isMiles ? 'mi' : 'km'}. Enter the actual distance:`;
         els.intervalDigits.textContent = formatDistance(state.intervalMetres);
 
         const isDown = state.direction === 'DOWN';
@@ -1248,6 +1390,7 @@
 
       els.resetIntervalBtn.addEventListener('click', () => {
         state.intervalMetres = state.direction === 'UP' ? 0 : state.countdownTargetMetres;
+        state.rawRunMetres = 0;
         renderDisplay();
         speakCurrentInterval();
       });
@@ -1266,9 +1409,51 @@
 
       els.setTargetBtn.addEventListener('click', () => {
         state.intervalMetres = state.countdownTargetMetres;
+        state.rawRunMetres = 0;
         renderDisplay();
         speakCurrentInterval();
         showToast(`Countdown set to ${formatDistance(state.intervalMetres)}`);
+      });
+
+      els.calToggleBtn.addEventListener('click', () => {
+        const open = els.calControls.classList.toggle('visible');
+        els.calToggleBtn.classList.toggle('open', open);
+        els.calToggleBtn.setAttribute('aria-expanded', String(open));
+      });
+
+      els.calControls.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-cal]');
+        if (!btn) return;
+        const next = Math.round((state.calibration + parseFloat(btn.dataset.cal)) * 10) / 10;
+        setCalibration(Math.min(CAL_MAX, Math.max(CAL_MIN, next)));
+      });
+
+      function setCalibration(value) {
+        state.calibration = value;
+        try { localStorage.setItem(CAL_STORAGE_KEY, String(value)); } catch {}
+        renderDisplay();
+      }
+
+      els.calForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const actual = Number(els.calActualInput.value.trim().replace(',', '.'));
+        if (!(actual > 0)) {
+          showToast('Enter the actual distance');
+          return;
+        }
+        if (metresToDisplayUnit(state.rawRunMetres) < 0.5) {
+          showToast(`Drive at least 0.5 ${state.unit === 'MILES' ? 'mi' : 'km'} first`);
+          return;
+        }
+        const next = Math.round((displayUnitToMetres(actual) / state.rawRunMetres) * 1000) / 10;
+        if (next < CAL_MIN || next > CAL_MAX) {
+          showToast('Too far out. Check distance');
+          return;
+        }
+        setCalibration(next);
+        els.calActualInput.value = '';
+        els.calActualInput.blur();
+        showToast(`Calibration set to ${next.toFixed(1)}%`);
       });
 
       els.cadenceBtns.forEach((btn) => {
